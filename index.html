@@ -55,6 +55,18 @@ body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webki
 #setup input:focus{outline:2px solid var(--acc);border-color:transparent}
 .btn{font:700 16px Inter,system-ui,sans-serif;color:#000;background:var(--acc);border:0;border-radius:999px;min-height:52px;padding:0 24px;width:100%}
 .sm{font:600 13px Inter,system-ui,sans-serif;color:#fff;background:#222;border:0;border-radius:999px;min-height:36px;padding:0 14px}
+#add{pointer-events:auto;width:auto;margin-top:10px}
+#ed,#tap{position:fixed;inset:0;z-index:6;background:#000;display:flex;flex-direction:column;gap:12px;padding:calc(env(safe-area-inset-top) + 20px) 20px calc(env(safe-area-inset-bottom) + 20px)}
+#ed h2{font-size:24px;font-weight:800}
+#ed p{font-size:14px;opacity:.6;line-height:1.45}
+#ed textarea{flex:1;min-height:0;width:100%;font:500 16px/1.5 Inter,system-ui,sans-serif;color:#fff;background:#111;border:1px solid #333;border-radius:12px;padding:14px;resize:none;user-select:text;-webkit-user-select:text}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.row button{flex:1 1 140px}
+.ghost{font:600 15px Inter,system-ui,sans-serif;color:#fff;background:#1c1c1c;border:0;border-radius:999px;min-height:48px;padding:0 18px}
+#tap{z-index:7;gap:0}
+#tapTop{font-size:14px;line-height:1.45;opacity:.65}
+#tapPrev{font-size:18px;font-weight:700;opacity:.35;text-align:center;padding:24px 8px 0;min-height:3em}
+#tapNext{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(26px,7.6vw,44px);font-weight:800;line-height:1.15;padding:16px 8px;overflow-wrap:anywhere}
 #err{color:#ff6b6b;font-size:14px;margin-top:12px;min-height:1em}
 </style>
 </head>
@@ -62,15 +74,32 @@ body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webki
 
 <div id="stage"><div id="wrap"></div></div>
 <div id="top"><div id="title"></div><div id="artist"></div></div>
-<div id="msg"><b>Abrindo…</b><span></span></div>
+<div id="msg"><b>Abrindo…</b><span></span><button id="add" class="btn hidden" type="button">Adicionar a letra</button></div>
 
 <div id="bar">
   <button id="minus" aria-label="Letra mais cedo">− 0,5s</button>
   <div id="off">sinc 0,0s</div>
   <button id="plus" aria-label="Letra mais tarde">+ 0,5s</button>
   <button id="fs">Tela cheia</button>
+  <button id="edit">Editar letra</button>
   <button id="out">Sair</button>
   <div id="credit">Letras via LRCLIB · música via Spotify</div>
+</div>
+
+<div id="ed" class="hidden">
+  <h2>Letra desta música</h2>
+  <p id="edSong"></p>
+  <p>Cole a letra abaixo, um verso por linha. Ela fica salva só neste celular.</p>
+  <textarea id="edText" placeholder="Cole a letra aqui"></textarea>
+  <div class="row"><button class="btn" id="edSync" type="button">Sincronizar tocando</button><button class="ghost" id="edSave" type="button">Salvar sem sincronizar</button></div>
+  <div class="row"><button class="ghost" id="edDel" type="button">Apagar minha letra</button><button class="ghost" id="edClose" type="button">Fechar</button></div>
+</div>
+
+<div id="tap" class="hidden">
+  <div id="tapTop"></div>
+  <div id="tapPrev"></div>
+  <div id="tapNext"></div>
+  <div class="row"><button class="ghost" id="tapUndo" type="button">Desfazer</button><button class="ghost" id="tapCancel" type="button">Cancelar</button></div>
 </div>
 
 <div id="setup" class="hidden"><div class="in">
@@ -100,7 +129,7 @@ const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k
 
 /* ---------- UI helpers ---------- */
 const wrap=$('wrap'),stage=$('stage'),msg=$('msg');
-function showMsg(title,sub=''){msg.querySelector('b').textContent=title;msg.querySelector('span').textContent=sub;msg.classList.remove('hidden')}
+function showMsg(title,sub=''){$('add').classList.add('hidden');msg.querySelector('b').textContent=title;msg.querySelector('span').textContent=sub;msg.classList.remove('hidden')}
 function hideMsg(){msg.classList.add('hidden')}
 function setHeader(t,a){$('title').textContent=t||'';$('artist').textContent=a||''}
 function showSetup(error=''){
@@ -209,6 +238,18 @@ function pick(arr,d){
 async function lr(path,params){
   try{const r=await fetch('https://lrclib.net/api/'+path+'?'+new URLSearchParams(params));return r.ok?await r.json():null}catch(e){return null}
 }
+async function ovh(a,t){
+  if(!a||!t)return null;
+  try{
+    const c=new AbortController();const k=setTimeout(()=>c.abort(),6000);
+    const r=await fetch('https://api.lyrics.ovh/v1/'+encodeURIComponent(a)+'/'+encodeURIComponent(t),{signal:c.signal});
+    clearTimeout(k);
+    if(!r.ok)return null;
+    const j=await r.json();
+    const txt=String(j.lyrics||'').replace(/^Paroles de la chanson[^\n]*\n/i,'').replace(/\r/g,'').replace(/\n{3,}/g,'\n\n').trim();
+    return txt||null;
+  }catch(e){return null}
+}
 async function loadLyrics(it){
   const seq=++loadSeq;
   const title=it.name||'';
@@ -216,6 +257,9 @@ async function loadLyrics(it){
   const artist=artists[0]||(it.show&&it.show.name)||'';
   setHeader(title,artists.join(', ')||artist);
   wrap.textContent='';lines=[];mode='none';active=-1;
+  curItem=it;
+  const mine=myGet(it.uri);
+  if(mine){render(mine);return}
   showMsg('Buscando a letra…');
   const d=Math.round((it.duration_ms||0)/1000);
   let rec=null;
@@ -225,13 +269,14 @@ async function loadLyrics(it){
       rec=pick(await lr('search',{track_name:cleanTitle(title),artist_name:artist}),d);
     }
     if(!rec)rec=pick(await lr('search',{q:cleanTitle(title)+' '+artist}),d);
+    if(!rec){const o=await ovh(artist,cleanTitle(title));if(o)rec={plainLyrics:o}}
   }
   if(seq!==loadSeq)return;
   render(rec);
 }
 function render(rec){
   wrap.textContent='';wrap.className='';active=-1;
-  if(!rec){mode='none';showMsg('Letra não encontrada','Essa música ainda não tem letra no banco aberto.');return}
+  if(!rec){mode='none';showMsg('Letra não encontrada','Cole a letra e sincronize enquanto a música toca. Ela fica salva neste celular.');$('add').classList.remove('hidden');return}
   if(rec.instrumental&&!rec.syncedLyrics&&!rec.plainLyrics){mode='none';showMsg('♪ Instrumental');return}
   if(rec.syncedLyrics){
     mode='sync';
@@ -300,6 +345,64 @@ $('f').addEventListener('submit',e=>{
 let lock=null;
 async function keepAwake(){try{if('wakeLock' in navigator&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>{lock=null})}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){keepAwake();schedule(0)}});
+
+/* ---------- Minhas letras (salvas neste celular) ---------- */
+const MY='lt_my_';
+let curItem=null,edUri=null,tapLines=[],tapTimes=[];
+function myGet(uri){try{return JSON.parse(ls.get(MY+uri))}catch(e){return null}}
+function hide(id){$(id).classList.add('hidden')}
+function unhide(id){$(id).classList.remove('hidden')}
+function openEditor(){
+  if(!curItem){showBar();return}
+  edUri=curItem.uri;
+  $('edSong').textContent=$('title').textContent+(($('artist').textContent)?' — '+$('artist').textContent:'');
+  const mine=myGet(edUri);
+  let txt='';
+  if(mine&&mine.syncedLyrics)txt=parseLRC(mine.syncedLyrics).map(l=>l.text).join('\n');
+  else if(mine&&mine.plainLyrics)txt=mine.plainLyrics;
+  else if(lines.length)txt=lines.map(l=>l.text).join('\n').trim();
+  $('edText').value=txt;
+  unhide('ed');
+}
+function closeEditor(){hide('ed')}
+function reloadCurrent(){if(curItem&&curItem.uri===edUri)loadLyrics(curItem)}
+function fmt(ms){const m=Math.floor(ms/60000),sec=(ms%60000)/1000;return String(m).padStart(2,'0')+':'+sec.toFixed(2).padStart(5,'0')}
+$('add').addEventListener('click',e=>{e.stopPropagation();openEditor()});
+$('edit').addEventListener('click',e=>{e.stopPropagation();openEditor()});
+$('edClose').addEventListener('click',closeEditor);
+$('edSave').addEventListener('click',()=>{
+  const t=$('edText').value.trim();
+  if(!t){$('edText').focus();return}
+  ls.set(MY+edUri,JSON.stringify({plainLyrics:t}));
+  closeEditor();reloadCurrent();
+});
+$('edDel').addEventListener('click',()=>{ls.del(MY+edUri);closeEditor();reloadCurrent()});
+$('edSync').addEventListener('click',()=>{
+  tapLines=$('edText').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  if(!tapLines.length){$('edText').focus();return}
+  tapTimes=[];closeEditor();unhide('tap');drawTap();
+});
+function drawTap(){
+  const n=tapTimes.length;
+  $('tapTop').textContent=(cur.playing?'':'⏸ Dê play no Spotify. ')+'Volte a música para o começo e toque em qualquer lugar da tela quando cada linha começar a ser cantada. ('+n+'/'+tapLines.length+')';
+  $('tapPrev').textContent=n?tapLines[n-1]:'';
+  $('tapNext').textContent=tapLines[n]||'';
+}
+$('tap').addEventListener('click',e=>{
+  if(e.target.closest('button'))return;
+  e.stopPropagation();
+  const t=Math.max(0,cur.progress+(cur.playing?performance.now()-cur.at:0)-150);
+  tapTimes.push(t);
+  if(tapTimes.length>=tapLines.length){
+    const lrc=tapLines.map((x,i)=>'['+fmt(tapTimes[i])+']'+x).join('\n');
+    ls.set(MY+edUri,JSON.stringify({syncedLyrics:lrc}));
+    hide('tap');reloadCurrent();return;
+  }
+  drawTap();
+});
+$('tapUndo').addEventListener('click',e=>{e.stopPropagation();tapTimes.pop();drawTap()});
+$('tapCancel').addEventListener('click',e=>{e.stopPropagation();hide('tap');openEditor()});
+setInterval(()=>{if(!$('tap').classList.contains('hidden'))drawTap()},1000);
 
 /* ---------- Início ---------- */
 drawOff();
