@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Letra">
+<title>Letra</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#000;--on:#fff;--off:rgba(255,255,255,.28);--past:rgba(255,255,255,.18);--acc:#1ed760}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);color:var(--on);overflow:hidden}
+body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+#top{position:fixed;top:0;left:0;right:0;z-index:3;padding:calc(env(safe-area-inset-top) + 14px) 24px 28px;background:linear-gradient(#000 55%,transparent);pointer-events:none}
+#title{font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;opacity:.85}
+#artist{font-size:13px;font-weight:500;opacity:.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+
+#stage{position:fixed;inset:0;overflow:hidden}
+#wrap{padding:0 24px;will-change:transform;transition:transform .6s cubic-bezier(.22,.8,.3,1)}
+.l{font-size:clamp(26px,7.6vw,46px);line-height:1.18;font-weight:800;letter-spacing:-.01em;color:var(--off);padding:.28em 0;transition:color .35s,opacity .35s,transform .35s;transform-origin:left center;overflow-wrap:anywhere}
+.l.past{color:var(--past)}
+.l.on{color:var(--on);transform:scale(1.02)}
+.l.dot{font-size:clamp(22px,6vw,34px);letter-spacing:.3em}
+.plain .l{color:rgba(255,255,255,.85);font-size:clamp(22px,6.4vw,38px)}
+
+#msg{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:32px;gap:12px;pointer-events:none}
+#msg b{font-size:22px;font-weight:800}
+#msg span{font-size:15px;opacity:.55;max-width:30ch}
+.hidden{display:none!important}
+
+#bar{position:fixed;left:0;right:0;bottom:0;z-index:4;padding:16px 16px calc(env(safe-area-inset-bottom) + 16px);background:linear-gradient(transparent,#000 35%);display:flex;flex-wrap:wrap;gap:8px;justify-content:center;align-items:center;opacity:0;transform:translateY(12px);transition:opacity .25s,transform .25s;pointer-events:none}
+#bar.show{opacity:1;transform:none;pointer-events:auto}
+#bar button{font:600 14px Inter,system-ui,sans-serif;color:#fff;background:#1c1c1c;border:0;border-radius:999px;min-height:44px;padding:0 16px}
+#bar button:focus-visible{outline:2px solid var(--acc)}
+#off{font:600 13px Inter,system-ui,sans-serif;opacity:.6;min-width:72px;text-align:center}
+#credit{width:100%;text-align:center;font-size:11px;opacity:.35;margin-top:4px}
+
+#setup{position:fixed;inset:0;z-index:5;background:#000;overflow:auto;padding:calc(env(safe-area-inset-top) + 32px) 24px calc(env(safe-area-inset-bottom) + 32px);user-select:text;-webkit-user-select:text}
+#setup .in{max-width:520px;margin:0 auto}
+#setup h1{font-size:34px;font-weight:800;line-height:1.05;margin-bottom:10px}
+#setup p{font-size:16px;line-height:1.5;opacity:.75;margin-bottom:18px}
+#setup ol{padding-left:20px;margin-bottom:20px}
+#setup li{font-size:15px;line-height:1.5;opacity:.85;margin-bottom:8px}
+#setup code{font-size:13px;background:#161616;border-radius:8px;padding:10px 12px;display:block;overflow-wrap:anywhere;margin:6px 0 4px}
+#setup label{display:block;font-size:13px;font-weight:700;opacity:.6;margin-bottom:6px}
+#setup input{width:100%;font:500 16px Inter,system-ui,sans-serif;color:#fff;background:#111;border:1px solid #333;border-radius:12px;padding:14px;margin-bottom:14px}
+#setup input:focus{outline:2px solid var(--acc);border-color:transparent}
+.btn{font:700 16px Inter,system-ui,sans-serif;color:#000;background:var(--acc);border:0;border-radius:999px;min-height:52px;padding:0 24px;width:100%}
+.sm{font:600 13px Inter,system-ui,sans-serif;color:#fff;background:#222;border:0;border-radius:999px;min-height:36px;padding:0 14px}
+#err{color:#ff6b6b;font-size:14px;margin-top:12px;min-height:1em}
+</style>
+</head>
+<body>
+
+<div id="stage"><div id="wrap"></div></div>
+<div id="top"><div id="title"></div><div id="artist"></div></div>
+<div id="msg"><b>Abrindo…</b><span></span></div>
+
+<div id="bar">
+  <button id="minus" aria-label="Letra mais cedo">− 0,5s</button>
+  <div id="off">sinc 0,0s</div>
+  <button id="plus" aria-label="Letra mais tarde">+ 0,5s</button>
+  <button id="fs">Tela cheia</button>
+  <button id="out">Sair</button>
+  <div id="credit">Letras via LRCLIB · música via Spotify</div>
+</div>
+
+<div id="setup" class="hidden"><div class="in">
+  <h1>Letra ao vivo</h1>
+  <div id="offline" class="hidden">
+    <p><b>Você abriu o arquivo direto no celular.</b> Assim não funciona: primeiro publique o arquivo no GitHub Pages e abra pelo link que começa com https://.</p>
+  </div>
+  <div id="online">
+  <p>Configuração única. Depois disso é só abrir este link com música tocando no Spotify.</p>
+  <ol>
+    <li>Entre em <b>developer.spotify.com/dashboard</b> e toque em <b>Create app</b>.</li>
+    <li>Toque no botão verde abaixo para copiar o endereço completo. No campo <b>Redirect URIs</b> do Spotify, cole sem mudar nada e toque em <b>Add</b>.
+      <code id="uri"></code>
+      <button class="btn" id="copy" type="button" style="margin-top:6px">Copiar endereço</button>
+    </li>
+    <li>Nos campos <b>App name</b> e <b>App description</b>, escreva <b>Letras</b>. Marque <b>Web API</b>, aceite os termos e toque em <b>Save</b>.</li>
+    <li>Na página do app, copie o <b>Client ID</b> e cole abaixo.</li>
+  </ol>
+  </div>
+  <form id="f">
+    <label for="cid">Client ID do Spotify</label>
+    <input id="cid" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ex.: 8f3a…">
+    <button class="btn" type="submit">Conectar ao Spotify</button>
+  </form>
+  <div id="err"></div>
+</div></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const ONLINE=location.protocol==='https:';
+const REDIRECT='https://'+location.host+location.pathname.replace(/index\.html$/i,'');
+const SCOPES='user-read-currently-playing user-read-playback-state';
+const K={cid:'lt_cid',tok:'lt_tok',off:'lt_off',ver:'lt_ver',st:'lt_state'};
+const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+
+/* ---------- UI helpers ---------- */
+const wrap=$('wrap'),stage=$('stage'),msg=$('msg');
+function showMsg(title,sub=''){msg.querySelector('b').textContent=title;msg.querySelector('span').textContent=sub;msg.classList.remove('hidden')}
+function hideMsg(){msg.classList.add('hidden')}
+function setHeader(t,a){$('title').textContent=t||'';$('artist').textContent=a||''}
+function showSetup(error=''){
+  $('offline').classList.toggle('hidden',ONLINE);
+  $('f').classList.toggle('hidden',!ONLINE);
+  $('online').classList.toggle('hidden',!ONLINE);
+  $('uri').textContent=REDIRECT;
+  $('cid').value=ls.get(K.cid)||'';
+  $('err').textContent=error;
+  $('setup').classList.remove('hidden');
+}
+
+/* ---------- Spotify auth (PKCE, sem servidor) ---------- */
+function b64url(buf){let s='';for(const b of new Uint8Array(buf))s+=String.fromCharCode(b);return btoa(s).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'')}
+function rand(n){const a=new Uint8Array(n);crypto.getRandomValues(a);return b64url(a).slice(0,n)}
+async function login(){
+  const cid=ls.get(K.cid);
+  const ver=rand(64),state=rand(16);
+  ls.set(K.ver,ver);ls.set(K.st,state);
+  const ch=b64url(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(ver)));
+  const p=new URLSearchParams({client_id:cid,response_type:'code',redirect_uri:REDIRECT,code_challenge_method:'S256',code_challenge:ch,scope:SCOPES,state});
+  location.href='https://accounts.spotify.com/authorize?'+p;
+}
+function getTok(){try{return JSON.parse(ls.get(K.tok))}catch(e){return null}}
+async function tokenReq(params){
+  const r=await fetch('https://accounts.spotify.com/api/token',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams(params)});
+  const j=await r.json().catch(()=>({}));
+  if(!r.ok)throw new Error(j.error_description||j.error||('Erro '+r.status));
+  const old=getTok()||{};
+  const t={access:j.access_token,refresh:j.refresh_token||old.refresh,exp:Date.now()+((j.expires_in||3600)-60)*1000};
+  ls.set(K.tok,JSON.stringify(t));
+  return t;
+}
+async function handleCallback(){
+  const q=new URLSearchParams(location.search);
+  if(!q.has('code')&&!q.has('error'))return true;
+  history.replaceState(null,'',REDIRECT);
+  if(q.get('error')){showSetup('Autorização cancelada no Spotify. Tente de novo.');return false}
+  if(q.get('state')!==ls.get(K.st)){showSetup('O login não confere. Tente de novo.');return false}
+  try{
+    await tokenReq({grant_type:'authorization_code',code:q.get('code'),redirect_uri:REDIRECT,client_id:ls.get(K.cid),code_verifier:ls.get(K.ver)});
+  }catch(e){showSetup('Spotify recusou o login: '+e.message);return false}
+  ls.del(K.ver);ls.del(K.st);
+  return true;
+}
+let refreshing=null;
+async function accessToken(){
+  const t=getTok();
+  if(!t||!t.access)return null;
+  if(Date.now()<t.exp)return t.access;
+  if(!t.refresh)return null;
+  if(!refreshing)refreshing=tokenReq({grant_type:'refresh_token',refresh_token:t.refresh,client_id:ls.get(K.cid)}).finally(()=>{refreshing=null});
+  try{return (await refreshing).access}catch(e){ls.del(K.tok);return null}
+}
+
+/* ---------- Estado da música ---------- */
+const cur={uri:null,progress:0,at:0,playing:false,dur:1};
+let lines=[],mode='none',active=-1,offset=+(ls.get(K.off)||0),loadSeq=0,timer=null;
+
+function schedule(ms){clearTimeout(timer);timer=setTimeout(poll,ms)}
+function idle(title,sub){cur.uri=null;lines=[];mode='none';wrap.textContent='';setHeader('','');showMsg(title,sub)}
+
+async function poll(){
+  const tok=await accessToken();
+  if(!tok){showSetup(ls.get(K.cid)?'Sessão expirada. Conecte de novo.':'');return}
+  const t0=performance.now();
+  let r;
+  try{r=await fetch('https://api.spotify.com/v1/me/player/currently-playing?additional_types=track,episode',{headers:{Authorization:'Bearer '+tok},cache:'no-store'})}
+  catch(e){schedule(3000);return}
+  const t1=performance.now();
+  if(r.status===401){const t=getTok();if(t){t.exp=0;ls.set(K.tok,JSON.stringify(t))}schedule(300);return}
+  if(r.status===403){idle('Acesso negado pelo Spotify','Confira se seu e-mail está em User Management no app do Spotify Developer.');schedule(10000);return}
+  if(r.status===429){schedule((+r.headers.get('Retry-After')||5)*1000);return}
+  if(r.status===204||!r.ok){idle('Nada tocando','Dê play no Spotify e a letra aparece aqui.');schedule(3000);return}
+  const j=await r.json().catch(()=>null);
+  const it=j&&j.item;
+  if(!it){idle('Nada tocando','Dê play no Spotify e a letra aparece aqui.');schedule(3000);return}
+  cur.playing=!!j.is_playing;
+  cur.progress=j.progress_ms||0;
+  cur.at=(t0+t1)/2;
+  cur.dur=it.duration_ms||1;
+  if(it.uri!==cur.uri){cur.uri=it.uri;loadLyrics(it)}
+  schedule(document.hidden?6000:1500);
+}
+
+/* ---------- Letras (LRCLIB) ---------- */
+function parseLRC(s){
+  const out=[];
+  for(const ln of s.split(/\r?\n/)){
+    const tags=[...ln.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)];
+    if(!tags.length)continue;
+    const text=ln.replace(/\[[^\]]*\]/g,'').trim();
+    for(const m of tags)out.push({t:(+m[1]*60+parseFloat(m[2].replace(':','.')))*1000,text});
+  }
+  return out.sort((a,b)=>a.t-b.t);
+}
+function cleanTitle(t){
+  return t.replace(/\s*[-–—]\s*(\d{4}\s*)?(remaster|ao vivo|live|versão|version|radio edit|edit|mono|stereo|acoustic|acústic).*$/i,'')
+          .replace(/\s*[\(\[][^\)\]]*(feat\.?|ft\.|with|remaster|ao vivo|live|versão|version|edit)[^\)\]]*[\)\]]/gi,'')
+          .trim()||t;
+}
+function pick(arr,d){
+  const ok=(arr||[]).filter(x=>x&&(x.syncedLyrics||x.plainLyrics||x.instrumental));
+  const sc=x=>Math.abs((x.duration||d)-d)+(x.syncedLyrics?0:25);
+  ok.sort((a,b)=>sc(a)-sc(b));
+  return ok[0]&&sc(ok[0])<40?ok[0]:null;
+}
+async function lr(path,params){
+  try{const r=await fetch('https://lrclib.net/api/'+path+'?'+new URLSearchParams(params));return r.ok?await r.json():null}catch(e){return null}
+}
+async function loadLyrics(it){
+  const seq=++loadSeq;
+  const title=it.name||'';
+  const artists=(it.artists||[]).map(a=>a.name).filter(Boolean);
+  const artist=artists[0]||(it.show&&it.show.name)||'';
+  setHeader(title,artists.join(', ')||artist);
+  wrap.textContent='';lines=[];mode='none';active=-1;
+  showMsg('Buscando a letra…');
+  const d=Math.round((it.duration_ms||0)/1000);
+  let rec=null;
+  if(it.type!=='episode'){
+    rec=await lr('get',{track_name:title,artist_name:artist,album_name:(it.album&&it.album.name)||'',duration:d});
+    if(!rec||!(rec.syncedLyrics||rec.plainLyrics||rec.instrumental)){
+      rec=pick(await lr('search',{track_name:cleanTitle(title),artist_name:artist}),d);
+    }
+    if(!rec)rec=pick(await lr('search',{q:cleanTitle(title)+' '+artist}),d);
+  }
+  if(seq!==loadSeq)return;
+  render(rec);
+}
+function render(rec){
+  wrap.textContent='';wrap.className='';active=-1;
+  if(!rec){mode='none';showMsg('Letra não encontrada','Essa música ainda não tem letra no banco aberto.');return}
+  if(rec.instrumental&&!rec.syncedLyrics&&!rec.plainLyrics){mode='none';showMsg('♪ Instrumental');return}
+  if(rec.syncedLyrics){
+    mode='sync';
+    lines=parseLRC(rec.syncedLyrics);
+    if(!lines.length||lines[0].t>3000)lines.unshift({t:0,text:''});
+  }else{
+    mode='plain';
+    lines=rec.plainLyrics.split(/\r?\n/).map(text=>({t:0,text:text.trim()}));
+    wrap.className='plain';
+  }
+  const frag=document.createDocumentFragment();
+  for(const ln of lines){
+    const el=document.createElement('div');
+    el.className='l'+(ln.text?'':' dot');
+    el.textContent=ln.text||'• • •';
+    frag.appendChild(el);
+  }
+  const pad=()=>{const s=document.createElement('div');s.style.height='60vh';return s};
+  wrap.appendChild(pad());wrap.appendChild(frag);wrap.appendChild(pad());
+  hideMsg();
+}
+
+/* ---------- Animação ---------- */
+function pos(){return cur.progress+(cur.playing?performance.now()-cur.at:0)+offset*1000}
+function frame(){
+  if(mode==='sync'&&lines.length){
+    const p=pos();
+    let i=0;
+    while(i+1<lines.length&&lines[i+1].t<=p)i++;
+    if(i!==active){
+      const els=wrap.querySelectorAll('.l');
+      els.forEach((el,k)=>{el.classList.toggle('on',k===i);el.classList.toggle('past',k<i)});
+      const el=els[i];
+      if(el)wrap.style.transform='translateY('+(-(el.offsetTop-stage.clientHeight*0.36+el.offsetHeight/2))+'px)';
+      active=i;
+    }
+  }else if(mode==='plain'){
+    const total=wrap.scrollHeight-stage.clientHeight;
+    const f=Math.min(1,Math.max(0,pos()/cur.dur));
+    wrap.style.transform='translateY('+(-(total*f))+'px)';
+  }
+  requestAnimationFrame(frame);
+}
+
+/* ---------- Controles ---------- */
+let barT=null;
+function showBar(){$('bar').classList.add('show');clearTimeout(barT);barT=setTimeout(()=>$('bar').classList.remove('show'),3500)}
+function drawOff(){$('off').textContent='sinc '+(offset>0?'+':'')+offset.toFixed(1).replace('.',',')+'s'}
+function nudge(v){offset=Math.round((offset+v)*10)/10;ls.set(K.off,String(offset));drawOff();active=-1;showBar()}
+$('minus').addEventListener('click',e=>{e.stopPropagation();nudge(-0.5)});
+$('plus').addEventListener('click',e=>{e.stopPropagation();nudge(0.5)});
+$('fs').addEventListener('click',async e=>{e.stopPropagation();try{document.fullscreenElement?await document.exitFullscreen():await document.documentElement.requestFullscreen()}catch(err){}showBar()});
+$('out').addEventListener('click',e=>{e.stopPropagation();ls.del(K.tok);clearTimeout(timer);idle('');showSetup()});
+stage.addEventListener('click',()=>{showBar();keepAwake()});
+msg.addEventListener('click',()=>{showBar();keepAwake()});
+document.addEventListener('click',e=>{if(e.target===document.body||e.target===document.documentElement)showBar()});
+
+$('copy').addEventListener('click',async()=>{
+  try{await navigator.clipboard.writeText(REDIRECT);$('copy').textContent='Copiado ✓ agora cole no Spotify'}catch(e){const r=document.createRange();r.selectNodeContents($('uri'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);$('copy').textContent='Endereço selecionado: toque em Copiar'}
+});
+$('f').addEventListener('submit',e=>{
+  e.preventDefault();
+  const v=$('cid').value.trim();
+  if(!/^[0-9a-f]{32}$/i.test(v)){$('err').textContent='O Client ID tem 32 letras e números. Confira se copiou inteiro.';return}
+  if(location.protocol!=='https:'&&!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)){$('err').textContent='Abra esta página pelo link https (GitHub Pages), não como arquivo.';return}
+  ls.set(K.cid,v);login();
+});
+
+/* Mantém a tela acesa enquanto a letra roda */
+let lock=null;
+async function keepAwake(){try{if('wakeLock' in navigator&&!lock){lock=await navigator.wakeLock.request('screen');lock.addEventListener('release',()=>{lock=null})}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){keepAwake();schedule(0)}});
+
+/* ---------- Início ---------- */
+drawOff();
+(async()=>{
+  const ok=await handleCallback();
+  if(!ok)return;
+  if(!ls.get(K.cid)||!getTok()){showSetup();return}
+  showMsg('Conectando ao Spotify…');
+  keepAwake();
+  poll();
+  requestAnimationFrame(frame);
+})();
+}
+</script>
+</body>
