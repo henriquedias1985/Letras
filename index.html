@@ -67,6 +67,7 @@ body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webki
 #tapTop{font-size:14px;line-height:1.45;opacity:.65}
 #tapPrev{font-size:18px;font-weight:700;opacity:.35;text-align:center;padding:24px 8px 0;min-height:3em}
 #tapNext{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(26px,7.6vw,44px);font-weight:800;line-height:1.15;padding:16px 8px;overflow-wrap:anywhere}
+#nosync{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);z-index:3;font:600 13px Inter,system-ui,sans-serif;color:#fff;background:#1c1c1c;border:0;border-radius:999px;min-height:40px;padding:0 16px;white-space:nowrap}
 #err{color:#ff6b6b;font-size:14px;margin-top:12px;min-height:1em}
 </style>
 </head>
@@ -76,6 +77,7 @@ body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webki
 <div id="top"><div id="title"></div><div id="artist"></div></div>
 <div id="msg"><b>Abrindo…</b><span></span><button id="add" class="btn hidden" type="button">Adicionar a letra</button></div>
 
+<button id="nosync" class="hidden" type="button">Letra sem sincronia · Sincronizar</button>
 <div id="bar">
   <button id="minus" aria-label="Letra mais cedo">− 0,5s</button>
   <div id="off">sinc 0,0s</div>
@@ -188,7 +190,7 @@ const cur={uri:null,progress:0,at:0,playing:false,dur:1};
 let lines=[],mode='none',active=-1,offset=+(ls.get(K.off)||0),loadSeq=0,timer=null;
 
 function schedule(ms){clearTimeout(timer);timer=setTimeout(poll,ms)}
-function idle(title,sub){cur.uri=null;lines=[];mode='none';wrap.textContent='';setHeader('','');showMsg(title,sub)}
+function idle(title,sub){$('nosync').classList.add('hidden');cur.uri=null;lines=[];mode='none';wrap.textContent='';setHeader('','');showMsg(title,sub)}
 
 async function poll(){
   const tok=await accessToken();
@@ -230,6 +232,7 @@ function cleanTitle(t){
           .trim()||t;
 }
 function pick(arr,d){
+  /* sem versão sincronizada com duração parecida: aceita a melhor que houver */
   const ok=(arr||[]).filter(x=>x&&(x.syncedLyrics||x.plainLyrics||x.instrumental));
   const sc=x=>Math.abs((x.duration||d)-d)+(x.syncedLyrics?0:25);
   ok.sort((a,b)=>sc(a)-sc(b));
@@ -265,16 +268,26 @@ async function loadLyrics(it){
   let rec=null;
   if(it.type!=='episode'){
     rec=await lr('get',{track_name:title,artist_name:artist,album_name:(it.album&&it.album.name)||'',duration:d});
-    if(!rec||!(rec.syncedLyrics||rec.plainLyrics||rec.instrumental)){
-      rec=pick(await lr('search',{track_name:cleanTitle(title),artist_name:artist}),d);
+    if(!rec||!rec.syncedLyrics){
+      /* procura uma versão sincronizada antes de aceitar letra sem tempo */
+      const ct=cleanTitle(title);
+      const pool=[].concat(
+        await lr('search',{track_name:ct,artist_name:artist})||[],
+        await lr('search',{q:ct+' '+artist})||[],
+        ct!==title?(await lr('search',{track_name:title,artist_name:artist})||[]):[]
+      ).filter(Boolean);
+      const synced=pool.filter(x=>x.syncedLyrics&&Math.abs((x.duration||d)-d)<=6)
+        .sort((a,b)=>Math.abs((a.duration||d)-d)-Math.abs((b.duration||d)-d));
+      if(synced[0])rec=synced[0];
+      else if(!rec||!(rec.plainLyrics||rec.instrumental))rec=pick(pool,d);
     }
-    if(!rec)rec=pick(await lr('search',{q:cleanTitle(title)+' '+artist}),d);
     if(!rec){const o=await ovh(artist,cleanTitle(title));if(o)rec={plainLyrics:o}}
   }
   if(seq!==loadSeq)return;
   render(rec);
 }
 function render(rec){
+  $('nosync').classList.add('hidden');
   wrap.textContent='';wrap.className='';active=-1;
   if(!rec){mode='none';showMsg('Letra não encontrada','Cole a letra e sincronize enquanto a música toca. Ela fica salva neste celular.');$('add').classList.remove('hidden');return}
   if(rec.instrumental&&!rec.syncedLyrics&&!rec.plainLyrics){mode='none';showMsg('♪ Instrumental');return}
@@ -284,6 +297,7 @@ function render(rec){
     if(!lines.length||lines[0].t>3000)lines.unshift({t:0,text:''});
   }else{
     mode='plain';
+    $('nosync').classList.remove('hidden');
     lines=rec.plainLyrics.split(/\r?\n/).map(text=>({t:0,text:text.trim()}));
     wrap.className='plain';
   }
@@ -367,6 +381,7 @@ function openEditor(){
 function closeEditor(){hide('ed')}
 function reloadCurrent(){if(curItem&&curItem.uri===edUri)loadLyrics(curItem)}
 function fmt(ms){const m=Math.floor(ms/60000),sec=(ms%60000)/1000;return String(m).padStart(2,'0')+':'+sec.toFixed(2).padStart(5,'0')}
+$('nosync').addEventListener('click',e=>{e.stopPropagation();openEditor()});
 $('add').addEventListener('click',e=>{e.stopPropagation();openEditor()});
 $('edit').addEventListener('click',e=>{e.stopPropagation();openEditor()});
 $('edClose').addEventListener('click',closeEditor);
