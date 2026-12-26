@@ -72,8 +72,16 @@ body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webki
 #time{position:fixed;left:0;right:0;bottom:0;z-index:3;padding:14px 24px calc(env(safe-area-inset-bottom) + 14px);background:linear-gradient(transparent,#000 45%);pointer-events:none}
 #track{height:4px;border-radius:2px;background:rgba(255,255,255,.18);overflow:hidden}
 #fill{height:100%;width:0;background:#fff;border-radius:2px}
-#nums{display:flex;justify-content:space-between;font:600 12px Inter,system-ui,sans-serif;opacity:.6;margin-top:6px;font-variant-numeric:tabular-nums}
-#nosync{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 64px);transform:translateX(-50%);z-index:3;font:600 13px Inter,system-ui,sans-serif;color:#fff;background:#1c1c1c;border:0;border-radius:999px;min-height:40px;padding:0 16px;white-space:nowrap}
+#nums{display:flex;justify-content:space-between;align-items:center;font:600 12px Inter,system-ui,sans-serif;opacity:.6;margin-top:6px;font-variant-numeric:tabular-nums}
+#ctl{display:flex;gap:18px;align-items:center;pointer-events:auto}
+#ctl button{width:48px;height:48px;border:0;border-radius:50%;background:transparent;color:#fff;display:grid;place-items:center;padding:0;opacity:1}
+#ctl button svg{width:26px;height:26px;fill:currentColor}
+#ctl #pp{width:56px;height:56px;background:#fff;color:#000}
+#ctl #pp svg{width:28px;height:28px}
+#ctl button:active{transform:scale(.92)}
+#ctl button:focus-visible{outline:2px solid var(--acc)}
+#ctlMsg{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 112px);transform:translateX(-50%);z-index:4;font:600 13px Inter,system-ui,sans-serif;background:#1c1c1c;border-radius:12px;padding:10px 14px;max-width:88vw;text-align:center;pointer-events:none}
+#nosync{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 112px);transform:translateX(-50%);z-index:3;font:600 13px Inter,system-ui,sans-serif;color:#fff;background:#1c1c1c;border:0;border-radius:999px;min-height:40px;padding:0 16px;white-space:nowrap}
 #err{color:#ff6b6b;font-size:14px;margin-top:12px;min-height:1em}
 </style>
 </head>
@@ -83,7 +91,14 @@ body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webki
 <div id="top"><div id="title"></div><div id="artist"></div></div>
 <div id="msg"><b>Abrindo…</b><span></span><button id="add" class="btn hidden" type="button">Adicionar a letra</button></div>
 
-<div id="time" class="hidden"><div id="track"><div id="fill"></div></div><div id="nums"><span id="tNow">0:00</span><span id="tDur">0:00</span></div></div>
+<div id="time" class="hidden"><div id="track"><div id="fill"></div></div><div id="nums"><span id="tNow">0:00</span>
+  <div id="ctl">
+    <button id="prev" type="button" aria-label="Música anterior"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button>
+    <button id="pp" type="button" aria-label="Tocar ou pausar"><svg viewBox="0 0 24 24"><path id="ppIcon" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+    <button id="next" type="button" aria-label="Próxima música"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>
+  </div>
+  <span id="tDur">0:00</span></div></div>
+<div id="ctlMsg" class="hidden"></div>
 <button id="nosync" class="hidden" type="button">Letra sem sincronia · Sincronizar</button>
 <div id="bar">
   <button id="minus" aria-label="Letra mais cedo">− 0,5s</button>
@@ -132,7 +147,7 @@ const $=id=>document.getElementById(id);
 const ONLINE=location.protocol==='https:';
 const REDIRECT='https://'+location.host+location.pathname.replace(/index\.html$/i,'');
 const CID='8f0c13ce4a474cab8160f9bff33e7673';
-const SCOPES='user-read-currently-playing user-read-playback-state';
+const SCOPES='user-read-currently-playing user-read-playback-state user-modify-playback-state';
 const K={cid:'lt_cid',tok:'lt_tok',off:'lt_off',ver:'lt_ver',st:'lt_state'};
 const ls={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
 
@@ -166,7 +181,7 @@ async function tokenReq(params){
   const j=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(j.error_description||j.error||('Erro '+r.status));
   const old=getTok()||{};
-  const t={access:j.access_token,refresh:j.refresh_token||old.refresh,exp:Date.now()+((j.expires_in||3600)-60)*1000};
+  const t={access:j.access_token,refresh:j.refresh_token||old.refresh,scope:j.scope||old.scope||'',exp:Date.now()+((j.expires_in||3600)-60)*1000};
   ls.set(K.tok,JSON.stringify(t));
   return t;
 }
@@ -221,6 +236,7 @@ async function poll(){
   if(!same||Math.abs(np-predicted)>400){cur.progress=np;cur.at=now}
   cur.playing=!!j.is_playing;
   cur.dur=it.duration_ms||1;
+  if(!busy)drawPP();
   $('time').classList.remove('hidden');
   if(it.uri!==cur.uri){cur.uri=it.uri;loadLyrics(it)}
   schedule(document.hidden?6000:1500);
@@ -480,6 +496,41 @@ $('tap').addEventListener('click',e=>{
 $('tapUndo').addEventListener('click',e=>{e.stopPropagation();tapTimes.pop();drawTap()});
 $('tapCancel').addEventListener('click',e=>{e.stopPropagation();hide('tap');openEditor()});
 setInterval(()=>{if(!$('tap').classList.contains('hidden'))drawTap()},1000);
+
+/* ---------- Controles de música ---------- */
+const PLAY='M8 5v14l11-7z',PAUSE='M7 5h4v14H7zM13 5h4v14h-4z';
+let busy=false,msgT=null;
+function drawPP(){$('ppIcon').setAttribute('d',cur.playing?PAUSE:PLAY)}
+function ctlMsg(t){const m=$('ctlMsg');m.textContent=t;m.classList.remove('hidden');clearTimeout(msgT);msgT=setTimeout(()=>m.classList.add('hidden'),3500)}
+function canControl(){const t=getTok();return !!(t&&/user-modify-playback-state/.test(t.scope||''))}
+async function control(method,path){
+  if(busy)return;
+  if(!canControl()){ctlMsg('Autorize os controles no Spotify (só uma vez)…');setTimeout(login,900);return}
+  busy=true;
+  try{
+    const tok=await accessToken();
+    if(!tok){showSetup('Sessão expirada. Conecte de novo.');return}
+    const r=await fetch('https://api.spotify.com/v1/me/player/'+path,{method,headers:{Authorization:'Bearer '+tok}});
+    if(r.status===401){const t=getTok();if(t){t.exp=0;ls.set(K.tok,JSON.stringify(t))}ctlMsg('Tente de novo.');return}
+    if(r.status===403)ctlMsg('O Spotify só permite controlar a música com conta Premium.');
+    else if(r.status===404)ctlMsg('Abra o Spotify e dê play uma vez para ativar o controle.');
+    else if(r.status===429)ctlMsg('Muitos toques seguidos. Espere um instante.');
+    else if(!r.ok)ctlMsg('O Spotify não respondeu. Tente de novo.');
+  }catch(e){ctlMsg('Sem conexão. Tente de novo.')}
+  finally{busy=false;schedule(350)}
+}
+$('pp').addEventListener('click',e=>{
+  e.stopPropagation();
+  if(!canControl()){control('PUT','play');return}
+  /* resposta imediata na tela; o Spotify confirma no próximo ciclo */
+  const now=performance.now();
+  cur.progress=cur.progress+(cur.playing?now-cur.at:0);cur.at=now;
+  const was=cur.playing;cur.playing=!was;drawPP();
+  control('PUT',was?'pause':'play');
+});
+$('next').addEventListener('click',e=>{e.stopPropagation();control('POST','next')});
+$('prev').addEventListener('click',e=>{e.stopPropagation();control('POST','previous')});
+$('time').addEventListener('click',e=>e.stopPropagation());
 
 /* ---------- Início ---------- */
 ls.del(K.off);
