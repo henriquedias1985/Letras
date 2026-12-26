@@ -69,7 +69,11 @@ body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webki
 #tapTop{font-size:14px;line-height:1.45;opacity:.65}
 #tapPrev{font-size:18px;font-weight:700;opacity:.35;text-align:center;padding:24px 8px 0;min-height:3em}
 #tapNext{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;font-size:clamp(26px,7.6vw,44px);font-weight:800;line-height:1.15;padding:16px 8px;overflow-wrap:anywhere}
-#nosync{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 18px);transform:translateX(-50%);z-index:3;font:600 13px Inter,system-ui,sans-serif;color:#fff;background:#1c1c1c;border:0;border-radius:999px;min-height:40px;padding:0 16px;white-space:nowrap}
+#time{position:fixed;left:0;right:0;bottom:0;z-index:3;padding:14px 24px calc(env(safe-area-inset-bottom) + 14px);background:linear-gradient(transparent,#000 45%);pointer-events:none}
+#track{height:4px;border-radius:2px;background:rgba(255,255,255,.18);overflow:hidden}
+#fill{height:100%;width:0;background:#fff;border-radius:2px}
+#nums{display:flex;justify-content:space-between;font:600 12px Inter,system-ui,sans-serif;opacity:.6;margin-top:6px;font-variant-numeric:tabular-nums}
+#nosync{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 64px);transform:translateX(-50%);z-index:3;font:600 13px Inter,system-ui,sans-serif;color:#fff;background:#1c1c1c;border:0;border-radius:999px;min-height:40px;padding:0 16px;white-space:nowrap}
 #err{color:#ff6b6b;font-size:14px;margin-top:12px;min-height:1em}
 </style>
 </head>
@@ -79,6 +83,7 @@ body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;-webki
 <div id="top"><div id="title"></div><div id="artist"></div></div>
 <div id="msg"><b>Abrindo…</b><span></span><button id="add" class="btn hidden" type="button">Adicionar a letra</button></div>
 
+<div id="time" class="hidden"><div id="track"><div id="fill"></div></div><div id="nums"><span id="tNow">0:00</span><span id="tDur">0:00</span></div></div>
 <button id="nosync" class="hidden" type="button">Letra sem sincronia · Sincronizar</button>
 <div id="bar">
   <button id="minus" aria-label="Letra mais cedo">− 0,5s</button>
@@ -192,7 +197,7 @@ const cur={uri:null,progress:0,at:0,playing:false,dur:1};
 let lines=[],mode='none',active=-1,offset=0,loadSeq=0,timer=null;
 
 function schedule(ms){clearTimeout(timer);timer=setTimeout(poll,ms)}
-function idle(title,sub){$('nosync').classList.add('hidden');cur.uri=null;lines=[];mode='none';wrap.textContent='';setHeader('','');showMsg(title,sub)}
+function idle(title,sub){$('time').classList.add('hidden');$('nosync').classList.add('hidden');cur.uri=null;lines=[];mode='none';wrap.textContent='';setHeader('','');showMsg(title,sub)}
 
 async function poll(){
   const tok=await accessToken();
@@ -216,6 +221,7 @@ async function poll(){
   if(!same||Math.abs(np-predicted)>400){cur.progress=np;cur.at=now}
   cur.playing=!!j.is_playing;
   cur.dur=it.duration_ms||1;
+  $('time').classList.remove('hidden');
   if(it.uri!==cur.uri){cur.uri=it.uri;loadLyrics(it)}
   schedule(document.hidden?6000:1500);
 }
@@ -355,7 +361,17 @@ function render(rec){
 
 /* ---------- Animação ---------- */
 function pos(){return cur.progress+(cur.playing?performance.now()-cur.at:0)+offset*1000}
+function mmss(ms){const t=Math.max(0,Math.floor(ms/1000));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')}
+let lastSec=-1;
+function drawTime(){
+  if(!cur.uri)return;
+  const p=Math.min(cur.dur,Math.max(0,cur.progress+(cur.playing?performance.now()-cur.at:0)));
+  $('fill').style.width=(p/cur.dur*100).toFixed(2)+'%';
+  const sec=Math.floor(p/1000);
+  if(sec!==lastSec){lastSec=sec;$('tNow').textContent=mmss(p);$('tDur').textContent=mmss(cur.dur)}
+}
 function frame(){
+  drawTime();
   if(mode==='sync'&&lines.length){
     const p=pos();
     let i=0;
